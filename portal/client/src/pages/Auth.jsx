@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, saveSession } from '../api.js';
+import { useI18n } from '../i18n.jsx';
 
 export default function Auth() {
   const navigate = useNavigate();
+  const { t, lang, setLang } = useI18n();
   const [mode, setMode] = useState('signup'); // signup | signin
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -15,7 +17,9 @@ export default function Auth() {
   const [busy, setBusy] = useState(false);
   const debounce = useRef(null);
 
-  // Live Codeforces handle verification while typing (sign-up only)
+  // Live Codeforces handle check while typing (sign-up only). It answers one
+  // question only: does this handle exist on Codeforces? Proving that it is
+  // yours happens on the next screen, after the account exists.
   useEffect(() => {
     if (mode !== 'signup') return;
     if (!handle.trim()) {
@@ -30,10 +34,10 @@ export default function Auth() {
         if (r.ok) {
           setCfState({ status: 'ok', rating: r.rating, rank: r.rank, handle: r.handle });
         } else {
-          setCfState({ status: 'fail', error: r.error });
+          setCfState({ status: 'fail' });
         }
       } catch (e) {
-        setCfState({ status: 'fail', error: e.message });
+        setCfState({ status: 'fail' });
       }
     }, 500);
     return () => clearTimeout(debounce.current);
@@ -44,11 +48,11 @@ export default function Auth() {
     setError('');
     if (mode === 'signup') {
       if (password !== confirm) {
-        setError('Passcodes do not match');
+        setError(t('auth.mismatch'));
         return;
       }
       if (cfState.status !== 'ok') {
-        setError('The Codeforces handle must be verified before creating the account');
+        setError(t('auth.needHandle'));
         return;
       }
     }
@@ -61,7 +65,9 @@ export default function Auth() {
           : { email, password };
       const r = await api(path, { method: 'POST', body: JSON.stringify(body) });
       saveSession(r.token, r.user);
-      navigate('/');
+      // A new account is unverified: the next stop is the one-minute proof that
+      // the handle belongs to whoever just registered it.
+      navigate(mode === 'signup' ? '/verify' : '/');
       window.location.reload();
     } catch (e2) {
       setError(e2.message);
@@ -73,20 +79,40 @@ export default function Auth() {
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        <div className="auth-logo"><span>ICPC</span></div>
-        <div className="auth-kicker">ICPC Damanhour Competitive Programming Portal</div>
-        <h2 className="auth-title">Academic Roster &amp; Codeforces Gateway</h2>
-        <p className="auth-sub">
-          Training portal for collegiate algorithm athletes: internal standings, upsolving
-          queues, and Codeforces synchronization.
-        </p>
+        <button
+          type="button"
+          className="lang-switch auth-lang"
+          onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
+          aria-label={t('common.language')}
+        >
+          {lang === 'ar' ? 'English' : 'العربية'}
+        </button>
+
+        <div className="auth-logo">
+          <span>ICPC</span>
+        </div>
+        <div className="auth-kicker">{t('auth.kicker')}</div>
+        <h2 className="auth-title">{t('auth.title')}</h2>
+        <p className="auth-sub">{t('auth.sub')}</p>
 
         <div className="auth-tabs">
-          <button className={mode === 'signup' ? 'active' : ''} onClick={() => { setMode('signup'); setError(''); }}>
-            New Registration
+          <button
+            className={mode === 'signup' ? 'active' : ''}
+            onClick={() => {
+              setMode('signup');
+              setError('');
+            }}
+          >
+            {t('auth.tabSignup')}
           </button>
-          <button className={mode === 'signin' ? 'active' : ''} onClick={() => { setMode('signin'); setError(''); }}>
-            Account Login
+          <button
+            className={mode === 'signin' ? 'active' : ''}
+            onClick={() => {
+              setMode('signin');
+              setError('');
+            }}
+          >
+            {t('auth.tabSignin')}
           </button>
         </div>
 
@@ -95,67 +121,129 @@ export default function Auth() {
         <form onSubmit={submit}>
           {mode === 'signup' && (
             <div className="field">
-              <label>Athlete Full Name</label>
-              <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your full name" required />
+              <label>{t('auth.fullName')}</label>
+              <input
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder={t('auth.fullNamePh')}
+                autoComplete="name"
+                required
+              />
             </div>
           )}
 
           <div className="field">
-            <label>University Academic Email</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@sci.dmu.edu.eg" required />
-            {mode === 'signup' && <div className="hint">Use your institutional email if you have one.</div>}
+            <label>{t('auth.email')}</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={t('auth.emailPh')}
+              autoComplete="email"
+              required
+            />
+            {mode === 'signup' && <div className="hint">{t('auth.emailHint')}</div>}
           </div>
 
           {mode === 'signup' ? (
             <div className="form-row">
               <div className="field">
-                <label>Security Passcode</label>
-                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
+                <label>{t('auth.password')}</label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={8}
+                  autoComplete="new-password"
+                  required
+                />
               </div>
               <div className="field">
-                <label>Confirm Passcode</label>
-                <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} minLength={8} required />
+                <label>{t('auth.confirm')}</label>
+                <input
+                  type="password"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  minLength={8}
+                  autoComplete="new-password"
+                  required
+                />
               </div>
             </div>
           ) : (
             <div className="field">
-              <label>Security Passcode</label>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <label>{t('auth.password')}</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+              />
             </div>
           )}
 
           {mode === 'signup' && (
             <div className="field">
-              <label>Codeforces Handle *</label>
-              <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="e.g. Ahmed_DMU" required />
-              {cfState.status === 'checking' && <div className="cf-status checking">Checking handle against Codeforces API...</div>}
+              <label>
+                {t('auth.handle')} *
+              </label>
+              <input
+                value={handle}
+                onChange={(e) => setHandle(e.target.value)}
+                placeholder={t('auth.handlePh')}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+              />
+              {cfState.status === 'checking' && (
+                <div className="cf-status checking">{t('auth.checking')}</div>
+              )}
               {cfState.status === 'ok' && (
                 <div className="cf-status ok">
-                  Verified: {cfState.handle}
-                  {cfState.rating != null && ` (rating ${cfState.rating}${cfState.rank ? `, ${cfState.rank}` : ''})`}
-                  . Submissions and rating will sync automatically.
+                  {t('auth.handleOk', { handle: cfState.handle })}
+                  {cfState.rating != null &&
+                    t('auth.handleOkRating', {
+                      rating: cfState.rating,
+                      rank: cfState.rank ? `, ${cfState.rank}` : '',
+                    })}
+                  {t('auth.handleOkTail')}
                 </div>
               )}
-              {cfState.status === 'fail' && <div className="cf-status fail">{cfState.error}</div>}
+              {cfState.status === 'fail' && (
+                <div className="cf-status fail">{t('auth.handleFail')}</div>
+              )}
+              <div className="hint">{t('auth.handleNote')}</div>
             </div>
           )}
 
-          <button className="btn" style={{ width: '100%' }} disabled={busy} type="submit">
-            {busy ? 'Please wait...' : mode === 'signup' ? 'Create Account & Connect' : 'Sign In'}
+          <button className="btn btn-block" disabled={busy} type="submit">
+            {busy
+              ? t('auth.busy')
+              : mode === 'signup'
+                ? t('auth.submitSignup')
+                : t('auth.submitSignin')}
           </button>
         </form>
 
         <div className="auth-switch">
           {mode === 'signup' ? (
-            <>Already registered in the roster? <button onClick={() => setMode('signin')}>Sign In</button></>
+            <>
+              {t('auth.switchSignin')}{' '}
+              <button onClick={() => setMode('signin')}>{t('auth.submitSignin')}</button>
+            </>
           ) : (
-            <>New to the roster? <button onClick={() => setMode('signup')}>Create an account</button></>
+            <>
+              {t('auth.switchSignup')}{' '}
+              <button onClick={() => setMode('signup')}>{t('auth.createAccount')}</button>
+            </>
           )}
         </div>
 
         <div className="auth-foot">
-          <span>Codeforces public API v2</span>
-          <span>Damanhour Univ. ICPC Comm.</span>
+          <span>{t('auth.footApi')}</span>
+          <span>{t('auth.footComm')}</span>
         </div>
       </div>
     </div>

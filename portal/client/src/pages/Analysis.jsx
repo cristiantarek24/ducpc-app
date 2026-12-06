@@ -1,47 +1,67 @@
 import React, { useEffect, useState } from 'react';
-import { api, getStoredUser } from '../api.js';
+import { api } from '../api.js';
+import { useI18n } from '../i18n.jsx';
+import { useStoredUser } from '../useStoredUser.js';
+import StartHere from '../components/StartHere.jsx';
 
 export default function Analysis() {
-  const user = getStoredUser();
+  const { t, locale, lang } = useI18n();
+  const user = useStoredUser();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
+  // The summary and the recommendations are written on the server (they are
+  // sentences built from the numbers), so the language travels with the call.
   useEffect(() => {
     if (!user?.handle) return;
-    api(`/api/cf/analysis/${encodeURIComponent(user.handle)}`)
+    setData(null);
+    api(`/api/cf/analysis/${encodeURIComponent(user.handle)}?lang=${lang}`)
       .then(setData)
       .catch((e) => setError(e.message));
-  }, [user?.handle]);
+  }, [user?.handle, lang]);
 
   if (error) {
-    return <div className="page"><div className="error-box">Could not load analysis: {error}</div></div>;
+    return <div className="page"><div className="error-box">{t('common.errorPrefix')}: {error}</div></div>;
   }
-  if (!data) return <div className="page"><div className="loading">Running submission diagnostics...</div></div>;
+  if (!data) return <div className="page"><div className="loading">{t('common.loading')}</div></div>;
 
   const { stats } = data;
 
   return (
     <div className="page">
-      <div className="page-kicker">ICPC Damanhour / Academic Evaluation / Submission Diagnostics</div>
-      <h1 className="page-title">Performance Analysis</h1>
+      <div className="page-kicker">{t('analysis.kicker')}</div>
+      <h1 className="page-title">{t('analysis.title')}</h1>
       <p className="page-sub">
-        Automated diagnostics over your {stats.submissionsAnalyzed} most recent Codeforces submissions.
-        Generated {new Date(data.generatedAt).toLocaleString('en-GB')}.
+        {t('analysis.sub', {
+          count: stats.submissionsAnalyzed,
+          when: new Date(data.generatedAt).toLocaleString(locale),
+        })}
       </p>
 
-      <div className="panel">
-        <div className="panel-kicker">Executive Summary Report</div>
-        <p style={{ marginTop: 8 }}>{data.summary}</p>
-        <div className="grid-2" style={{ marginTop: 14 }}>
+      {stats.submissionsAnalyzed === 0 && (
+        <>
+          <StartHere
+            handle={user?.handle}
+            title={t('analysis.startTitle')}
+            message={t('analysis.startBody', { handle: user?.handle || '' })}
+          />
+          <div className="spacer" />
+        </>
+      )}
+
+      <div className="panel primary">
+        <div className="panel-kicker">{t('analysis.summaryKicker')}</div>
+        <p className="summary-text">{data.summary}</p>
+        <div className="grid-2">
           <div className="stat-card">
-            <div className="stat-label">First-Try AC Rate</div>
-            <div className="stat-value" style={{ color: 'var(--green)' }}>{stats.firstTryAcRate}%</div>
-            <div className="stat-note">Share of solved problems accepted on the first submission</div>
+            <div className="stat-label">{t('analysis.firstTry')}</div>
+            <div className="stat-value value-green">{stats.firstTryAcRate}%</div>
+            <div className="stat-note">{t('analysis.firstTryNote')}</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Acceptance Rate</div>
-            <div className="stat-value" style={{ color: 'var(--gold)' }}>{stats.acSubmissionRate}%</div>
-            <div className="stat-note">Accepted submissions out of all analyzed submissions</div>
+            <div className="stat-label">{t('analysis.acRate')}</div>
+            <div className="stat-value value-gold">{stats.acSubmissionRate}%</div>
+            <div className="stat-note">{t('analysis.acRateNote')}</div>
           </div>
         </div>
       </div>
@@ -50,36 +70,32 @@ export default function Analysis() {
 
       <div className="grid-2">
         <div className="panel">
-          <div className="panel-kicker" style={{ color: 'var(--green)' }}>Demonstrated Strengths</div>
-          {stats.strengths.length === 0 && (
-            <p style={{ color: 'var(--muted)' }}>Not enough solved problems yet to identify strengths.</p>
-          )}
-          {stats.strengths.map((t) => (
-            <div key={t.tag} style={{ borderBottom: '1px solid var(--border)', padding: '10px 0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <strong style={{ textTransform: 'capitalize' }}>{t.tag}</strong>
-                <span className="badge green">{t.acRate}% solve rate</span>
+          <div className="panel-kicker kicker-green">{t('analysis.strengths')}</div>
+          {stats.strengths.length === 0 && <p className="muted-text">{t('analysis.noStrengths')}</p>}
+          {stats.strengths.map((tag) => (
+            <div key={tag.tag} className="tag-row">
+              <div className="tag-row-head">
+                <strong className="tag-name">{tag.tag}</strong>
+                <span className="badge green">{t('analysis.solveRate', { pct: tag.acRate })}</span>
               </div>
-              <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>
-                {t.solved} solved out of {t.attempted} attempted problems tagged {t.tag}.
+              <div className="muted-text small">
+                {t('analysis.strengthLine', { solved: tag.solved, attempted: tag.attempted, tag: tag.tag })}
               </div>
             </div>
           ))}
         </div>
 
         <div className="panel">
-          <div className="panel-kicker" style={{ color: 'var(--red)' }}>Identified Weaknesses</div>
-          {stats.weaknesses.length === 0 && (
-            <p style={{ color: 'var(--muted)' }}>Not enough attempts yet to identify weaknesses.</p>
-          )}
-          {stats.weaknesses.map((t) => (
-            <div key={t.tag} style={{ borderBottom: '1px solid var(--border)', padding: '10px 0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <strong style={{ textTransform: 'capitalize' }}>{t.tag}</strong>
-                <span className="badge red">{t.acRate}% solve rate</span>
+          <div className="panel-kicker kicker-red">{t('analysis.weaknesses')}</div>
+          {stats.weaknesses.length === 0 && <p className="muted-text">{t('analysis.noWeaknesses')}</p>}
+          {stats.weaknesses.map((tag) => (
+            <div key={tag.tag} className="tag-row">
+              <div className="tag-row-head">
+                <strong className="tag-name">{tag.tag}</strong>
+                <span className="badge red">{t('analysis.solveRate', { pct: tag.acRate })}</span>
               </div>
-              <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>
-                Only {t.solved} solved out of {t.attempted} attempted problems tagged {t.tag}.
+              <div className="muted-text small">
+                {t('analysis.weaknessLine', { solved: tag.solved, attempted: tag.attempted, tag: tag.tag })}
               </div>
             </div>
           ))}
@@ -88,24 +104,28 @@ export default function Analysis() {
 
       <div className="spacer" />
 
-      <div className="panel">
-        <div className="panel-kicker">Practical Recommendations</div>
-        <div className="grid-2" style={{ marginTop: 10 }}>
-          {data.recommendations.map((r) => (
-            <div className="rec-card" key={r.id}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span className="rec-id">{r.id} / {r.title}</span>
-                <span className="rec-id" style={{ color: 'var(--muted)' }}>{r.focus}</span>
+      {stats.submissionsAnalyzed > 0 && (
+        <div className="panel">
+          <div className="panel-kicker">{t('analysis.recs')}</div>
+          <div className="grid-2">
+            {data.recommendations.map((r) => (
+              <div className="rec-card" key={r.id}>
+                <div className="rec-head">
+                  <span className="rec-id">{r.id} / {r.title}</span>
+                  <span className="rec-id rec-focus">{r.focus}</span>
+                </div>
+                <p>{r.body}</p>
+                <div className="rec-meta">{r.meta}</div>
               </div>
-              <p>{r.body}</p>
-              <div className="rec-meta">{r.meta}</div>
-            </div>
-          ))}
+            ))}
+          </div>
+          <div className="print-row">
+            <button className="btn ghost small" onClick={() => window.print()}>
+              {t('analysis.export')}
+            </button>
+          </div>
         </div>
-        <div style={{ marginTop: 16, display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button className="btn ghost small" onClick={() => window.print()}>Export Report (Print / PDF)</button>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
