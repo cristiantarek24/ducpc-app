@@ -1,13 +1,15 @@
 {
   "name": "icpc-damanhour-training-companion",
-  "version": "1.0.0",
+  "version": "8.0.0",
   "private": true,
   "description": "ICPC Damanhour Training Companion - React + Node.js portal connected to the Codeforces API",
   "scripts": {
     "install-all": "npm --prefix server install && npm --prefix client install",
     "build": "npm --prefix client run build",
     "start": "node server/index.js",
+    "test": "npm --prefix server test",
     "db:init": "npm --prefix server run db:init",
+    "db:migrate": "npm --prefix server run db:migrate",
     "db:check": "npm --prefix server run db:check",
     "server": "node --watch server/index.js",
     "client": "npm --prefix client run dev",

@@ -7,7 +7,10 @@ import crypto from 'node:crypto';
 import { getPool } from './db.js';
 
 const USER_COLUMNS = `id, full_name, email, handle, salt, pass_hash, created_at,
-  contest_reminders, include_in_leaderboard, email_editorials`;
+  contest_reminders, include_in_leaderboard, email_editorials,
+  handle_verified, handle_verify_method, handle_verified_at,
+  handle_token, handle_token_expires, avatar_updated_at,
+  (avatar_bytes IS NOT NULL) AS has_avatar`;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,6 +29,19 @@ function toUser(row) {
     salt: String(row.salt).trim(),
     passHash: String(row.pass_hash).trim(),
     createdAt: new Date(row.created_at).toISOString(),
+    handleVerified: Boolean(row.handle_verified),
+    verifyMethod: row.handle_verify_method || null,
+    verifiedAt: row.handle_verified_at ? new Date(row.handle_verified_at).toISOString() : null,
+    // The image itself is fetched separately; the flag is enough for the pages
+    // and it keeps every ordinary query from dragging a few hundred kilobytes.
+    hasAvatar: Boolean(row.has_avatar),
+    avatarUpdatedAt: row.has_avatar && row.avatar_updated_at ? new Date(row.avatar_updated_at).toISOString() : null,
+    // A pending verification token belongs to its owner and nobody else, so it
+    // travels with the private user object and out through publicUser below.
+    verifyToken: row.handle_token || null,
+    verifyTokenExpires: row.handle_token_expires
+      ? new Date(row.handle_token_expires).toISOString()
+      : null,
     prefs: {
       contestReminders: Boolean(row.contest_reminders),
       includeInLeaderboard: Boolean(row.include_in_leaderboard),
@@ -43,6 +59,13 @@ export function publicUser(user) {
     email: user.email,
     handle: user.handle,
     createdAt: user.createdAt,
+    handleVerified: Boolean(user.handleVerified),
+    verifyMethod: user.verifyMethod || null,
+    verifiedAt: user.verifiedAt || null,
+    hasAvatar: Boolean(user.hasAvatar),
+    avatarUpdatedAt: user.avatarUpdatedAt || null,
+    verifyToken: user.verifyToken || null,
+    verifyTokenExpires: user.verifyTokenExpires || null,
     prefs: user.prefs,
   };
 }
@@ -77,14 +100,31 @@ export async function createUser({ fullName, email, password, handle }) {
     );
     return publicUser(toUser(rows[0]));
   } catch (err) {
-    // 23505 = unique_violation, raised by the unique index on lower(email)
+    // 23505 = unique_violation. Which index fired decides what the member is
+    // told: the same email twice, or a Codeforces handle that is already taken.
     if (err.code === '23505') {
+      if (/handle/i.test(err.constraint || '')) {
+        const dup = new Error('That Codeforces handle is already registered');
+        dup.code = 'HANDLE_TAKEN';
+        throw dup;
+      }
       const dup = new Error('An account with this email already exists');
       dup.code = 'EMAIL_TAKEN';
       throw dup;
     }
     throw err;
   }
+}
+
+// Lookup by Codeforces handle, case-insensitive: a handle can only belong to one
+// account.
+export async function findByHandle(handle) {
+  const pool = await getPool();
+  const { rows } = await pool.query(
+    `SELECT ${USER_COLUMNS} FROM users WHERE lower(handle) = lower($1) LIMIT 1`,
+    [String(handle || '')]
+  );
+  return toUser(rows[0]);
 }
 
 // Compares the submitted passcode with the stored scrypt hash.
@@ -117,6 +157,97 @@ export async function updatePrefs(userId, prefs = {}) {
     ]
   );
   return publicUser(toUser(rows[0]));
+}
+
+// ---- handle ownership verification --------------------------------------
+
+// Stores the token the member has to put in their Codeforces profile, and when
+// it stops being accepted. Starting again simply replaces the old token.
+export async function startVerification(userId, token, expiresAt) {
+  if (!UUID_RE.test(String(userId))) return null;
+  const pool = await getPool();
+  const { rows } = await pool.query(
+    `UPDATE users SET handle_token = $2, handle_token_expires = $3
+     WHERE id = $1
+     RETURNING ${USER_COLUMNS}`,
+    [String(userId), String(token), expiresAt]
+  );
+  return publicUser(toUser(rows[0]));
+}
+
+// The member gave up, or the token expired: forget it, stay unverified.
+export async function clearVerification(userId) {
+  if (!UUID_RE.test(String(userId))) return null;
+  const pool = await getPool();
+  const { rows } = await pool.query(
+    `UPDATE users SET handle_token = NULL, handle_token_expires = NULL
+     WHERE id = $1
+     RETURNING ${USER_COLUMNS}`,
+    [String(userId)]
+  );
+  return publicUser(toUser(rows[0]));
+}
+
+// The handle is now proven to be theirs. `method` records which check proved it
+// ('api_key' or 'profile_token'); the API key and secret are not part of this and
+// are never written anywhere.
+export async function markHandleVerified(userId, method = 'profile_token') {
+  if (!UUID_RE.test(String(userId))) return null;
+  const pool = await getPool();
+  const { rows } = await pool.query(
+    `UPDATE users
+     SET handle_verified = true,
+         handle_verify_method = $2,
+         handle_verified_at = now(),
+         handle_token = NULL,
+         handle_token_expires = NULL
+     WHERE id = $1
+     RETURNING ${USER_COLUMNS}`,
+    [String(userId), String(method)]
+  );
+  return publicUser(toUser(rows[0]));
+}
+
+// ---- profile picture ------------------------------------------------------
+// The image lives in the database (avatar_bytes) so it survives a restart and a
+// redeploy without a writable upload directory. The server validates the bytes
+// before calling setAvatar; this file only stores what it is handed.
+
+export async function setAvatar(userId, mime, bytes) {
+  if (!UUID_RE.test(String(userId))) return null;
+  const pool = await getPool();
+  const { rows } = await pool.query(
+    `UPDATE users SET avatar_mime = $2, avatar_bytes = $3, avatar_updated_at = now()
+     WHERE id = $1
+     RETURNING ${USER_COLUMNS}`,
+    [String(userId), String(mime), bytes]
+  );
+  return publicUser(toUser(rows[0]));
+}
+
+export async function clearAvatar(userId) {
+  if (!UUID_RE.test(String(userId))) return null;
+  const pool = await getPool();
+  const { rows } = await pool.query(
+    `UPDATE users SET avatar_mime = NULL, avatar_bytes = NULL, avatar_updated_at = now()
+     WHERE id = $1
+     RETURNING ${USER_COLUMNS}`,
+    [String(userId)]
+  );
+  return publicUser(toUser(rows[0]));
+}
+
+// Returns { mime, bytes } or null. A member who never uploaded anything, or who
+// removed their photo, has no row to find here and the client draws initials.
+export async function getAvatar(userId) {
+  if (!UUID_RE.test(String(userId))) return null;
+  const pool = await getPool();
+  const { rows } = await pool.query(
+    'SELECT avatar_mime, avatar_bytes FROM users WHERE id = $1 AND avatar_bytes IS NOT NULL',
+    [String(userId)]
+  );
+  if (!rows[0]) return null;
+  return { mime: rows[0].avatar_mime || 'application/octet-stream', bytes: rows[0].avatar_bytes };
 }
 
 export async function listAllUsers() {

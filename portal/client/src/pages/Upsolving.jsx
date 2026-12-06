@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api, getStoredUser } from '../api.js';
+import { api } from '../api.js';
+import { useI18n } from '../i18n.jsx';
+import { useStoredUser } from '../useStoredUser.js';
+import StartHere from '../components/StartHere.jsx';
 
 const PAGE_SIZE = 6;
 
 export default function Upsolving() {
-  const user = getStoredUser();
+  const { t, lang } = useI18n();
+  const user = useStoredUser();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -14,15 +18,15 @@ export default function Upsolving() {
 
   useEffect(() => {
     if (!user?.handle) return;
-    api(`/api/cf/upsolving/${encodeURIComponent(user.handle)}`)
+    api(`/api/cf/upsolving/${encodeURIComponent(user.handle)}?lang=${lang}`)
       .then(setData)
       .catch((e) => setError(e.message));
-  }, [user?.handle]);
+  }, [user?.handle, lang]);
 
   const allTags = useMemo(() => {
     if (!data) return [];
     const s = new Set();
-    data.queue.forEach((q) => q.tags.forEach((t) => s.add(t)));
+    data.queue.forEach((q) => q.tags.forEach((x) => s.add(x)));
     return [...s].sort();
   }, [data]);
 
@@ -42,99 +46,118 @@ export default function Upsolving() {
   const rows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
   if (error) {
-    return <div className="page"><div className="error-box">Could not load the queue: {error}</div></div>;
+    return <div className="page"><div className="error-box">{t('ups.loadError')}: {error}</div></div>;
   }
-  if (!data) return <div className="page"><div className="loading">Building deficit tracker...</div></div>;
+  if (!data) return <div className="page"><div className="loading">{t('common.loading')}</div></div>;
 
   return (
     <div className="page">
-      <div className="page-kicker">Algorithmic Deficit Tracker</div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 10 }}>
+      <div className="page-kicker">{t('ups.kicker')}</div>
+      <div className="page-head">
         <div>
-          <h1 className="page-title">Upsolving Queue</h1>
-          <p className="page-sub">
-            Problems you attempted on Codeforces but never accepted. Clearing these is the fastest way to gain rating.
-          </p>
+          <h1 className="page-title">{t('ups.title')}</h1>
+          <p className="page-sub">{t('ups.sub')}</p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <span className="badge gold">Deficit: {data.total} unsolved</span>
+        <div className="page-head-badge">
+          <span className="badge gold">{t('ups.deficit', { total: data.total })}</span>
         </div>
       </div>
 
-      <div className="panel">
+      {data.submissionsAnalyzed === 0 && (
+        <>
+          <StartHere
+            handle={user?.handle}
+            title={t('ups.startTitle')}
+            message={t('ups.startBody', { handle: user?.handle || '' })}
+          />
+          <div className="spacer" />
+        </>
+      )}
+
+      <div className="panel primary">
         <div className="filters">
           <input
-            placeholder="Search problem, contest, or tags..."
+            placeholder={t('ups.searchPh')}
             value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            aria-label={t('common.search')}
           />
-          <select value={tag} onChange={(e) => { setTag(e.target.value); setPage(1); }}>
-            <option value="all">All Tags</option>
-            {allTags.map((t) => <option key={t} value={t}>{t}</option>)}
+          <select value={tag} onChange={(e) => { setTag(e.target.value); setPage(1); }} aria-label={t('ups.colTags')}>
+            <option value="all">{t('ups.allTags')}</option>
+            {allTags.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
           <div className="chip-row">
             <button className={`chip ${status === 'ALL' ? 'active' : ''}`} onClick={() => { setStatus('ALL'); setPage(1); }}>
-              All ({data.total})
+              {t('ups.all', { n: data.total })}
             </button>
             <button className={`chip ${status === 'PENDING' ? 'active' : ''}`} onClick={() => { setStatus('PENDING'); setPage(1); }}>
-              Pending ({data.pending})
+              {t('ups.pending', { n: data.pending })}
             </button>
             <button className={`chip ${status === 'IN_PROGRESS' ? 'active' : ''}`} onClick={() => { setStatus('IN_PROGRESS'); setPage(1); }}>
-              In Progress ({data.inProgress})
+              {t('ups.inProgress', { n: data.inProgress })}
             </button>
           </div>
         </div>
 
-        <table className="table">
+        <table className="table cards">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Problem Name</th>
-              <th>Contest</th>
-              <th>Rating</th>
-              <th>Tags</th>
-              <th>Last Verdict</th>
-              <th>Action</th>
+              <th className="col-index">#</th>
+              <th>{t('ups.colProblem')}</th>
+              <th>{t('ups.colContest')}</th>
+              <th>{t('ups.colRating')}</th>
+              <th>{t('ups.colTags')}</th>
+              <th>{t('ups.colVerdict')}</th>
+              <th>{t('ups.colAction')}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((item, i) => (
               <tr key={item.key}>
-                <td style={{ color: 'var(--muted)', fontFamily: 'var(--mono)', fontSize: 11 }}>
+                <td data-label="#" className="cell-index">
                   {String((current - 1) * PAGE_SIZE + i + 1).padStart(2, '0')}
                 </td>
-                <td>
+                <td data-label={t('ups.colProblem')}>
                   <div className="problem-name">
                     <a href={item.url} target="_blank" rel="noreferrer">{item.name}</a>
                   </div>
                   {item.timeLimitMs && (
                     <div className="problem-limit">
-                      LIMIT: {item.timeLimitMs / 1000}s / {Math.round(item.memoryLimitBytes / (1024 * 1024))}MB
-                      {' '}&middot; {item.attempts} attempt{item.attempts === 1 ? '' : 's'}
+                      {t('ups.limit', {
+                        time: item.timeLimitMs / 1000,
+                        mem: Math.round(item.memoryLimitBytes / (1024 * 1024)),
+                      })}
+                      {' '}&middot; {item.attempts === 1 ? t('ups.attempt', { n: item.attempts }) : t('ups.attempts', { n: item.attempts })}
                     </div>
                   )}
                 </td>
-                <td style={{ color: 'var(--muted)', fontSize: 12 }}>{item.contestName}</td>
-                <td style={{ fontFamily: 'var(--mono)', fontSize: 12 }}>{item.rating ?? '-'}</td>
-                <td>
-                  {item.tags.slice(0, 2).map((t) => <span className="tag" key={t}>{t}</span>)}
+                <td data-label={t('ups.colContest')} className="cell-muted">{item.contestName}</td>
+                <td data-label={t('ups.colRating')} className="cell-mono">{item.rating ?? '—'}</td>
+                <td data-label={t('ups.colTags')}>
+                  {item.tags.slice(0, 2).map((x) => <span className="tag" key={x}>{x}</span>)}
                 </td>
-                <td>
+                <td data-label={t('ups.colVerdict')}>
                   <span className={`verdict ${item.lastVerdictRaw === 'OK' ? 'ok' : 'bad'}`}>
-                    {item.lastVerdict}{typeof item.passedTests === 'number' ? ` (${item.passedTests} tests passed)` : ''}
+                    {item.lastVerdict}
+                    {typeof item.passedTests === 'number' ? ` ${t('ups.testsPassed', { n: item.passedTests })}` : ''}
                   </span>
                 </td>
-                <td>
-                  <a className="btn small" href={item.url} target="_blank" rel="noreferrer">Upsolve</a>
+                <td data-label={t('ups.colAction')}>
+                  <a className="btn small" href={item.url} target="_blank" rel="noreferrer">{t('ups.cta')}</a>
                 </td>
               </tr>
             ))}
             {rows.length === 0 && (
-              <tr>
-                <td colSpan={7} style={{ textAlign: 'center', color: 'var(--muted)', padding: 30 }}>
+              <tr className="empty-row">
+                <td colSpan={7}>
                   {data.total === 0
-                    ? 'No unsolved attempted problems found in your recent submissions. Impressive.'
-                    : 'No problems match these filters.'}
+                    ? data.submissionsAnalyzed === 0
+                      ? t('ups.emptyNoSubs')
+                      : t('ups.emptyNoUnsolved')
+                    : t('ups.emptyFiltered')}
                 </td>
               </tr>
             )}

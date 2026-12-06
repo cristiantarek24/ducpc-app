@@ -10,12 +10,66 @@
 ## الصفحات
 
 - **Dashboard**: إحصائيات عامة (المسائل المحلولة، الـ rating، نسبة الـ upsolving)، المسابقات القادمة على Codeforces، آخر المحاولات، وتغطية المواضيع.
-- **AI Analysis**: تحليل تلقائي لآخر محاولاتك: نقاط القوة والضعف حسب التاجات، نسبة القبول من أول محاولة، وتوصيات تدريب.
+- **Statistical Analysis**: تحليل إحصائي (مش AI) لآخر محاولاتك: نقاط القوة والضعف حسب التاجات، نسبة القبول من أول محاولة، وتوصيات تدريب. الاسم القديم "AI Analysis" اتغير عشان يوصف اللي بيحصل فعلًا.
 - **Upsolving**: قائمة المسائل اللي جربتها وما تحلتش، مع بحث وفلترة بالتاج والحالة وترقيم صفحات.
-- **Roadmap**: منهج تدريب 16 أسبوع، والتقدم فيه بيتحسب تلقائيًا من المسائل اللي حليتها على Codeforces.
+- **Roadmap**: منهج 16 أسبوع، كل أسبوع بيبني على اللي قبله والصعوبة بتطلع بالتدريج، ومعاه فيديوهات وقراءات لكل أسبوع. التقدم بيتحسب تلقائيًا من المسائل اللي حليتها على Codeforces.
 - **Leaderboard**: ترتيب المجتمع. كل عضو سجل بهاندل Codeforces بيتترتب حسب الـ rating الحقيقي (بيتحدث كل 5 دقايق)، والترتيب (مثلًا #4 من 112) بيظهر في الداشبورد. تقدر تخفي نفسك من صفحة Profile.
 - **Profile**: بيانات الحساب، ربط الهاندل بتاع Codeforces، وإعدادات الإشعارات.
 - **Sign Up / Sign In**: التسجيل بيتأكد إن الهاندل موجود فعلًا على Codeforces قبل إنشاء الحساب.
+
+## الجديد في v8
+
+**1. اتشالت صفحة Team.** الصفحة والرابط و`/api/team` والترجمات كلها اتمسحت. جدول `team_members` فضل في الداتابيز زي ما هو (مش بنمسح داتا)، والكود مابقاش بيستخدمه.
+
+**2. الـ Roadmap اتظبط.** ٧٥ مسألة على ١٥ أسبوع + أسبوع ١٦ محاكاة، كل مسألة اتراجعت على قائمة Codeforces الحقيقية (الاسم والـ rating)، والصعوبة بتطلع من 800 لحد 1900 من غير قفزات. كل أسبوع فيه هدف، فيديو أو اتنين، وقراءات. وفوق الصفحة كارت «تعمل إيه دلوقتي» بيقولك أول مسألة لسه ما اتحلتش.
+
+**3. صورة البروفايل.** من صفحة Profile: رفع، تغيير، أو حذف. PNG أو JPEG أو WebP بحد أقصى 2 MB، والسيرفر بيتأكد من نوع الملف الحقيقي (مش الامتداد بس). الصورة بتتخزن في PostgreSQL (عمود `bytea`) فمفيش فولدر uploads ولا حاجة تتنسخ، وبتظهر في النافبار وفي الـ Leaderboard. الافتراضي هو الحروف الأولى من الاسم، ولو الصورة باظت بترجع للحروف.
+
+**4. تأكيد الهاندل بالـ API key (الطريقة الأساسية).** العضو بيعمل API key من `codeforces.com/settings/api` ويحطه مع الـ secret في صفحة التأكيد. السيرفر بيبعت طلب موقّع (`apiSig` حسب توثيق Codeforces) لـ `user.status` مع `includeSources=true`، وCodeforces بس هي اللي بترجع الكود لو الـ key بتاع صاحب الهاندل. **الـ key والـ secret مش بيتخزنوا ولا بيتكتبوا في اللوج**؛ بنحفظ بس إن الهاندل متأكد، والطريقة، والوقت. الطلبات متفصولة بـ ثانيتين حسب حد Codeforces. لو الحساب مفيهوش أي submissions، العضو بيستخدم الطريقة التانية (كود في الـ First name). **ملحوظة:** في طريقة الكود، البوابة مش بتقدر تمسح الكود من Codeforces، فالعضو لازم يرجع اسمه بنفسه.
+
+**5.** اتشال الشريط الأخضر «SOURCE: CODEFORCES API».
+
+### الترقية من v7 إلى v8
+
+الترقية دي **محتاجة `npm run db:migrate`** (أعمدة جديدة في `users` للصورة وطريقة التأكيد؛ مش بيمسح ولا بيغير أي عضو):
+
+```bash
+# 1. فك الضغط في فولدر جديد وانسخ ملف .env القديم
+npm run install-all
+npm run db:migrate
+npm run build
+npm start
+```
+
+---
+## الجديد في v7
+
+**1. الموبايل.** الموقع بقى يشتغل على التليفون زي الديسكتوب: النافبار بيتقفل ورا زرار (☰)، والجداول بتتحول لكروت كل صف فيها اسم العمود جنب القيمة، والكروت وجريد الفريق بيتستخدموا عمود واحد، وكل زراير اللمس ٤٤ بكسل على الأقل. اتجرب على عرض ٣٦٠ و٤٣٠ بكسل.
+
+**2. تأكيد ملكية الهاندل.** التسجيل لسه بيطلب هاندل Codeforces. الجديد إن العضو يثبت إن الهاندل بتاعه:
+
+1. من صفحة «تأكيد الهاندل» (أو من البروفايل) بياخد كود زي `ICPC-7K3Q2M`.
+2. بيحطه في خانة **First name** في بروفايله على Codeforces ويحفظ.
+3. بيرجع يضغط «حطيته، اتأكد دلوقتي» — السيرفر بيقرا البروفايل من الـ API العام، يلاقي الكود، ويأكد الحساب.
+
+الكود صالح ٣٠ دقيقة، وينفع يلغي في أي وقت. لحد ما يتأكد، العضو بيستخدم كل الصفحات عادي، بس **الترتيب مش بيرتبه**: بيظهر في قسم «لسه مش متأكدين» من غير رقم. الهاندل الواحد مش ينفع يتسجل في حسابين.
+
+**3. عربي/إنجليزي.** زرار اللغة في النافبار (وفي صفحة الدخول)، والاختيار محفوظ في المتصفح. الصفحة كلها بتتقلب RTL بالعربي: القوائم، الجداول، البارات، والفورمات. الترجمة بالعامية المصرية، ومصطلحات الكوميونيتي (rating، handle، submission) زي ما هي.
+
+## الترقية من v6 إلى v7
+
+الترقية دي **محتاجة migration** لأن فيها أعمدة جديدة في جدول `users`:
+
+```bash
+# 1. فك الضغط في فولدر جديد
+# 2. انسخ ملف .env من الفولدر القديم للفولدر الجديد
+npm run install-all
+npm run db:migrate      # بيضيف أعمدة تأكيد الهاندل بس، ومش بيلمس أي عضو
+npm run build
+npm start
+```
+
+لو `db:migrate` طبع «Members before» و«Members after» بنفس الرقم، يبقى كل حاجة تمام. الأعضاء القدام كلهم هيبقوا «مش متأكدين» لحد ما كل واحد يأكد هاندله من البروفايل (دقيقة واحدة لكل واحد).
 
 ## المتطلبات
 
@@ -42,6 +96,8 @@ npm start               # 5. تشغيل السيرفر
 | الأمر | بيعمل إيه |
 | --- | --- |
 | `npm run db:check` | يتأكد إن الاتصال شغال ويطبع السيرفر والداتابيز والمستخدم وعدد الأعضاء |
+| `npm run db:migrate` | يطبّق `schema.sql` على داتابيز موجودة بالفعل من غير ما يمسح أي حاجة (ده أمر الترقية) |
+| `npm test` | يشغل الاختبارات بتاعة `analysis.js` والـ rate limiter وحسابات الفريق |
 | `npm run db:init` | ينشئ الداتابيز والجداول لو مش موجودة (آمن يتكرر) |
 | `npm run db:seed` | يضيف أعضاء تجريبيين بهاندلات Codeforces حقيقية عشان الترتيب يبان (اختياري) |
 | `npm run db:seed -- --remove` | يشيل الأعضاء التجريبيين |
@@ -109,6 +165,7 @@ psql -d icpc_damanhour -f server/schema.sql
 | --- | --- |
 | `users` | عضو لكل صف: الاسم، الإيميل، هاندل Codeforces، `salt` + `pass_hash` (scrypt)، تاريخ التسجيل، و3 أعمدة تفضيلات: `contest_reminders`, `include_in_leaderboard`, `email_editorials` |
 | `settings` | مفاتيح/قيم صغيرة. فيها مفتاح توقيع الجلسات (`token_secret`) اللي بيتعمل أول تشغيل، فالتوكنات تفضل شغالة بعد أي restart |
+| `team_members` | لحد صفين لكل عضو: الهاندلين بتوع زمايله في الفريق (slot 2 و 3). الهاندل بتاع العضو نفسه فاضل في `users.handle`، ولو الحساب اتمسح صفوف الفريق بتتمسح معاه |
 
 - الإيميل عليه unique index على `lower(email)`، فمستحيل يتسجل نفس الإيميل مرتين بأي حالة حروف.
 - كلمات السر بتتخزن **scrypt hash + salt**، مش نص صريح.
@@ -121,6 +178,38 @@ psql -d icpc_damanhour -f server/schema.sql
 #   DROP DATABASE icpc_damanhour;
 npm run db:init
 ```
+
+## v6: تحسينات التصميم فقط
+
+v6 تعديل في الشكل بس: مفيش تغيير في الداتابيز ولا في السلوك. الترقية من v5: فك الضغط، انسخ `.env`، `npm run install-all`، `npm run build`، `npm start`. مش محتاج `db:migrate`.
+
+- الألوان: النصوص الصغيرة والرمادية اتفتحت واتكبّرت (11-13px بدل 9-10px).
+- كل صفحة فيها عنصر رئيسي واحد بارز، والباقي أهدى.
+- بارات التغطية في صفحة Team بقت بنسبة الحل الحقيقية (solved/attempted).
+- الـ uppercase بقى لعناوين الأقسام بس.
+
+## الترقية من نسخة قديمة (v4 → v5)
+
+لو عندك نسخة شغالة بالفعل وفيها أعضاء مسجلين، **متعملش `db:init` جديد ولا تمسح الداتابيز**. الخطوات:
+
+```bash
+npm run install-all     # 1. مكتبات النسخة الجديدة
+npm run db:migrate      # 2. يضيف جدول team_members بس، ويطبع عدد الأعضاء قبل وبعد
+npm run build           # 3. بناء الواجهة من جديد
+npm start               # 4. تشغيل السيرفر
+```
+
+`db:migrate` بيقرأ `server/schema.sql` وينفذه على نفس الداتابيز اللي في `.env`، وكل جملة فيه محمية بـ `IF NOT EXISTS`، فمفيش أي `DROP` ولا تعديل على `users`. الأمر بيطبع:
+
+```
+Members before the migration: 1
+Schema applied. Tables present: settings, team_members, users
+Members after the migration: 1
+```
+
+لو العدد اتغير، السكربت بيرجع بكود خطأ عشان تعرف قبل ما تكمل. متاح كمان في نسخة v4 من `server/schema.sql` إنك تنفذه بإيدك: `psql -d icpc_damanhour -f server/schema.sql`.
+
+بعد الترقية: افتح الموقع، اعمل login بنفس الإيميل والباسورد (الحساب زي ما هو)، وافتح صفحة Team من الـ navbar.
 
 ## للمشروع الجماعي (Teammates)
 
@@ -154,7 +243,10 @@ npm run db:init
 ## ملاحظات تقنية
 
 - كل بيانات Codeforces من الـ **API العام** (user.info, user.status, user.rating, contest.list) بدون مفاتيح. التحليلات بتتحسب من آخر 2000 submission تقريبًا.
-- صفحة AI Analysis هي **إحصائيات محسوبة** من بيانات المحاولات (ليست نموذج ذكاء اصطناعي).
+- صفحة Statistical Analysis هي **إحصائيات محسوبة** من بيانات المحاولات (ليست نموذج ذكاء اصطناعي)، والاسم اتغير في v5 عشان يقول الحقيقة.
+- مفيش أي حكم (judge) جوه الموقع: الحل والـ submit على Codeforces، والبادج في الـ navbar بيقول "SOURCE: CODEFORCES API" بدل "JUDGE: ONLINE".
+- كل `/api` عليه rate limiting (240 طلب في الدقيقة لكل IP افتراضيًا)، والتسجيل/الدخول ليهم حد أضيق (10 محاولات كل 10 دقايق) عشان الباسوردات. الأرقام في `.env`، وتقدر تقفله بـ `RATE_LIMIT_ENABLED=false`.
+- الاختبارات: `npm test` بتشغل `node --test` على `server/test/` من غير أي مكتبة زيادة (WA بس، AC، CE بس، مسألة من غير rating، والفريق).
 - السيرفر بيخزن ردود الـ API مؤقتًا 60 ثانية احترامًا لحدود Codeforces.
 - السيرفر بيفضل شغال حتى لو الداتابيز مش متصلة، وبيرجع خطأ 503 برسالة واضحة بدل stack trace.
 
@@ -163,6 +255,27 @@ npm run db:init
 # English
 
 React + Node.js training portal for ICPC Damanhour, connected to the public Codeforces API. Accounts and preferences are stored in **PostgreSQL**; Codeforces data is fetched live.
+
+## What changed in v8
+
+- **Team feature removed**: page, nav link, `/api/team`, strings. The `team_members` table is left in the database untouched and no longer used.
+- **Roadmap rebuilt**: 75 problems over 15 weeks plus a week-16 simulation, each checked against the live Codeforces problemset (name and rating). Ratings ramp 800 to 1900 with no jumps. Every week has a goal, videos and readings, and a "what to do next" card.
+- **Profile photo**: upload, replace or remove on the Profile page. PNG, JPEG or WebP, up to 2 MB, validated by file signature. Stored in PostgreSQL (`bytea`), so there is no uploads folder. Shown in the navbar and leaderboard; initials are the default and the fallback for a broken image.
+- **API-key handle verification (primary)**: a signed `user.status` request with `includeSources=true`. The key and secret are never stored or logged; only the verified flag, method and time are kept. Calls are spaced 2 seconds apart. Accounts with no submissions use the profile-token method. With the token method the portal cannot clear the first-name field on Codeforces, so the member restores it manually.
+- The green "SOURCE: CODEFORCES API" badge was removed.
+
+### Upgrading from v7
+
+`npm run db:migrate` **is required** (new columns on `users`; no member data is changed):
+
+```bash
+npm run install-all
+npm run db:migrate
+npm run build
+npm start
+```
+
+Note: the older v4 to v7 sections below mention the Team page, which no longer exists.
 
 ## Requirements
 
@@ -214,6 +327,38 @@ If you already have a database under another name, point `PGDATABASE` at it: `db
 
 - `users` — one row per member: name, email, Codeforces handle, `salt` + `pass_hash` (scrypt), created date, and three preference columns (`contest_reminders`, `include_in_leaderboard`, `email_editorials`). A unique index on `lower(email)` makes duplicate sign-ups impossible whatever the capitalisation.
 - `settings` — key/value store; holds the session token secret created on first start, so sessions survive restarts.
+- `team_members` — up to two rows per member: the Codeforces handles of their teammates (slots 2 and 3). The member's own handle stays on `users.handle`; deleting an account removes its team rows.
+
+## What changed in v6 (design only)
+
+No database change and no behaviour change. To upgrade from v5: unzip, copy your `.env`, `npm run install-all`, `npm run build`, `npm start`. `db:migrate` is not needed (running it is harmless).
+
+- Contrast: small grey text is brighter and larger (11-13px instead of 9-10px). Text is 17.7:1, secondary 12.8:1, muted 8.4:1 against the background.
+- Hierarchy: one dominant element per page (gold border, larger type); other panels use lighter borders and quieter headings.
+- Team coverage bars show the real solve rate for each topic (solved / attempted), with the number next to the bar.
+- Uppercase letter-spaced labels are kept for section headers only.
+
+## Upgrading an existing v4 database
+
+If you already run the portal with registered members, do not create a fresh database and do not run anything that drops tables:
+
+```bash
+npm run install-all     # 1. dependencies for the new version
+npm run db:migrate      # 2. adds team_members only, prints the member count before and after
+npm run build           # 3. rebuild the React client
+npm start               # 4. start the server
+```
+
+`db:migrate` applies `server/schema.sql` to the database named in `.env`. Every statement is guarded with `IF NOT EXISTS`, so no row in `users` is touched, and the script prints the member count before and after the change (and exits non-zero if the count moved). You can also apply it by hand with `psql -d icpc_damanhour -f server/schema.sql`.
+
+After the upgrade, sign in with the same email and passcode and open the Team page from the navbar.
+
+## What changed in v5
+
+- **Team page** (`/team`): add up to two teammate Codeforces handles (each verified against the API, same as sign-up), then see each member's rating and solved count, the team average rating, tag coverage across the three, and the tags nobody on the team has solved. Stored in the new `team_members` table.
+- **New-member guidance**: when a handle has no submissions yet, the Dashboard, Upsolving, Analysis and Roadmap explain that there is no data and point to Roadmap week 1 instead of showing bare zeros.
+- **Honest labels**: "AI Analysis" is now "Statistical Analysis" (it is plain statistics), and the static "JUDGE: ONLINE" badge is now "SOURCE: CODEFORCES API". Nothing on the site claims a judge that does not exist.
+- **Engineering**: `npm test` runs real tests for `analysis.js` (WA-only, AC, CE-only, no-rating problems, empty history), the team summary and the rate limiter; the API now has per-IP rate limiting, with tighter buckets on sign-up/sign-in and team saves.
 
 `npm run db:seed` optionally adds demo members with real Codeforces handles so the leaderboard is not empty; `npm run db:seed -- --remove` deletes them.
 

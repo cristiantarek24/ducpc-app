@@ -8,7 +8,9 @@ import Upsolving from './pages/Upsolving.jsx';
 import Roadmap from './pages/Roadmap.jsx';
 import Leaderboard from './pages/Leaderboard.jsx';
 import Profile from './pages/Profile.jsx';
+import Verify from './pages/Verify.jsx';
 import { getToken } from './api.js';
+import { useI18n } from './i18n.jsx';
 
 function RequireAuth({ children }) {
   const location = useLocation();
@@ -19,12 +21,13 @@ function RequireAuth({ children }) {
 }
 
 function Footer() {
+  const { t } = useI18n();
   return (
     <div className="footer">
       <div>
-        <b>ICPC DAMANHOUR COMMUNITY</b> &middot; Academic Competitive Programming Training Companion
+        <b>{t('common.appName')}</b> &middot; {t('common.footerLeft')}
       </div>
-      <div>Connected to the public Codeforces API</div>
+      <div>{t('common.footerSource')}</div>
     </div>
   );
 }
@@ -42,6 +45,7 @@ export default function App() {
         <Route path="/roadmap" element={<RequireAuth><Roadmap /></RequireAuth>} />
         <Route path="/leaderboard" element={<RequireAuth><Leaderboard /></RequireAuth>} />
         <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
+        <Route path="/verify" element={<RequireAuth><Verify /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Footer />

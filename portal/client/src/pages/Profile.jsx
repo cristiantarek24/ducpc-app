@@ -1,12 +1,23 @@
-import React, { useEffect, useState } from 'react';
-import { api, getStoredUser, updateStoredUser } from '../api.js';
+import React, { useEffect, useRef, useState } from 'react';
+import { api, getToken, updateStoredUser } from '../api.js';
+import { useI18n } from '../i18n.jsx';
+import { useStoredUser } from '../useStoredUser.js';
+import VerifyHandle from '../components/VerifyHandle.jsx';
+import Avatar, { userAvatarSrc } from '../components/Avatar.jsx';
+
+const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const AVATAR_MAX = 2 * 1024 * 1024;
 
 export default function Profile() {
-  const stored = getStoredUser();
+  const { t, locale } = useI18n();
+  const stored = useStoredUser();
   const [profile, setProfile] = useState(null);
   const [prefs, setPrefs] = useState(stored?.prefs || {});
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
+  const [avatarMsg, setAvatarMsg] = useState(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const fileRef = useRef(null);
 
   useEffect(() => {
     if (!stored?.handle) return;
@@ -20,91 +31,165 @@ export default function Profile() {
     try {
       const r = await api('/api/me/prefs', { method: 'PUT', body: JSON.stringify(prefs) });
       updateStoredUser(r.user);
-      setSaved('Preferences saved.');
+      setSaved(t('profile.prefsSaved'));
     } catch (e) {
-      setSaved(`Save failed: ${e.message}`);
+      setSaved(t('profile.prefsFailed', { error: e.message }));
+    }
+  }
+
+  async function onPickFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = ''; // picking the same file twice must still fire onChange
+    if (!file) return;
+    setAvatarMsg(null);
+    if (!AVATAR_TYPES.includes(file.type)) {
+      setAvatarMsg({ kind: 'err', text: t('avatar.badType') });
+      return;
+    }
+    if (file.size > AVATAR_MAX) {
+      setAvatarMsg({ kind: 'err', text: t('avatar.tooBig') });
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      const res = await fetch('/api/me/avatar', {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type, Authorization: `Bearer ${getToken()}` },
+        body: file,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      updateStoredUser(data.user);
+      setAvatarMsg({ kind: 'ok', text: t('avatar.saved') });
+    } catch (err) {
+      setAvatarMsg({ kind: 'err', text: t('avatar.failed', { error: err.message }) });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    setAvatarMsg(null);
+    setAvatarBusy(true);
+    try {
+      const data = await api('/api/me/avatar', { method: 'DELETE' });
+      updateStoredUser(data.user);
+      setAvatarMsg({ kind: 'ok', text: t('avatar.removed') });
+    } catch (err) {
+      setAvatarMsg({ kind: 'err', text: t('avatar.failed', { error: err.message }) });
+    } finally {
+      setAvatarBusy(false);
     }
   }
 
   if (error) {
-    return <div className="page"><div className="error-box">Could not load profile: {error}</div></div>;
+    return <div className="page"><div className="error-box">{t('profile.loadError')}: {error}</div></div>;
   }
-  if (!profile) return <div className="page"><div className="loading">Loading member profile...</div></div>;
+  if (!profile) return <div className="page"><div className="loading">{t('common.loading')}</div></div>;
 
   const info = profile.info;
+  const verified = stored?.handleVerified;
 
   return (
     <div className="page">
-      <div className="page-kicker">Academic Roster / Contestant Registry</div>
-      <h1 className="page-title">Member Profile</h1>
-      <p className="page-sub">Account details, competitive programming handles, and notification rules.</p>
+      <div className="page-kicker">{t('profile.kicker')}</div>
+      <h1 className="page-title">{t('profile.title')}</h1>
+      <p className="page-sub">{t('profile.sub')}</p>
 
       <div className="grid-3-1">
-        <div className="panel" style={{ gridColumn: 'auto' }}>
-          <div className="panel-kicker">Community Credential</div>
-          <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 16 }}>
-            {info.avatar && <img className="avatar-lg" src={info.avatar} alt="Codeforces avatar" />}
+        <div className="panel primary">
+          <div className="panel-kicker">{t('profile.credential')}</div>
+          <div className="profile-head">
+            <Avatar src={userAvatarSrc(stored)} name={stored.fullName} size="lg" />
             <div>
-              <div style={{ fontSize: 17, fontWeight: 700 }}>{stored.fullName}</div>
-              <div style={{ color: 'var(--muted)', fontSize: 12 }}>{stored.email}</div>
-              <div style={{ marginTop: 6 }}>
-                <span className="badge green">Roster: Verified Active</span>
+              <div className="profile-name">{stored.fullName}</div>
+              <div className="profile-email">{stored.email}</div>
+              <div className="profile-badges">
+                <span className="badge green">{t('profile.linked')}</span>
+                <span className={`badge ${verified ? 'green' : 'gold'}`}>
+                  {verified ? t('common.verified') : t('common.unverified')}
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="panel-kicker" style={{ marginTop: 10 }}>Online Judge Handles</div>
+          <div className="panel-kicker section-gap">{t('avatar.title')}</div>
+          <div className="avatar-controls">
+            <p className="avatar-note">{t('avatar.sub')}</p>
+            <div className="row">
+              <button className="btn small" type="button" disabled={avatarBusy} onClick={() => fileRef.current && fileRef.current.click()}>
+                {avatarBusy ? t('avatar.uploading') : stored.hasAvatar ? t('avatar.replace') : t('avatar.upload')}
+              </button>
+              {stored.hasAvatar && (
+                <button className="btn ghost small" type="button" disabled={avatarBusy} onClick={removeAvatar}>
+                  {t('avatar.remove')}
+                </button>
+              )}
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={onPickFile} />
+            </div>
+            {avatarMsg && <p className={`avatar-msg ${avatarMsg.kind}`}>{avatarMsg.text}</p>}
+          </div>
+
+          <div className="panel-kicker section-gap">{t('profile.handleKicker')}</div>
           <div className="contest-row">
             <div className="name">
               <span>
-                Codeforces <span className="badge gold">Primary Judge</span>
+                Codeforces <span className="badge gold">{t('profile.primaryPlatform')}</span>
               </span>
-              <span className="badge green">Connected</span>
+              <span className="badge green">{t('profile.connected')}</span>
             </div>
-            <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 6 }}>
+            <div className="muted-text small tight">
               <a href={`https://codeforces.com/profile/${info.handle}`} target="_blank" rel="noreferrer">
                 {info.handle}
               </a>
-              {' '}&middot; rating {info.rating ?? 'unrated'}{info.rank ? ` (${info.rank})` : ''}
-              {' '}&middot; max {info.maxRating ?? '-'}{info.maxRank ? ` (${info.maxRank})` : ''}
+              {' '}&middot; {t('profile.ratingLine', {
+                rating: info.rating ?? '—',
+                rank: info.rank ? ` (${info.rank})` : '',
+                max: info.maxRating ?? '—',
+                maxRank: info.maxRank ? ` (${info.maxRank})` : '',
+              })}
             </div>
-            <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 2 }}>
-              {profile.solvedCount} problems solved &middot; {profile.contestsCount} rated contests
+            <div className="muted-text small">
+              {t('profile.solvedLine', { solved: profile.solvedCount, contests: profile.contestsCount })}
             </div>
           </div>
+
+          <div className="panel-kicker section-gap">{t('profile.verification')}</div>
+          <p className="muted-text small tight">{t('profile.verificationSub')}</p>
+          <VerifyHandle compact />
         </div>
 
         <div>
           <div className="panel">
-            <div className="panel-kicker">Basic Information</div>
-            <h3>Account</h3>
-            <div className="kv" style={{ marginTop: 10 }}>
+            <div className="panel-kicker">{t('profile.basic')}</div>
+            <h3>{t('profile.account')}</h3>
+            <div className="kv">
               <div>
-                <div className="k">Full Legal Name</div>
+                <div className="k">{t('profile.fullName')}</div>
                 <div className="v">{stored.fullName}</div>
               </div>
               <div>
-                <div className="k">Account Email</div>
+                <div className="k">{t('profile.email')}</div>
                 <div className="v">{stored.email}</div>
               </div>
               <div>
-                <div className="k">Codeforces Handle</div>
+                <div className="k">{t('profile.handle')}</div>
                 <div className="v">{info.handle}</div>
               </div>
               <div>
-                <div className="k">Member Since</div>
-                <div className="v">{new Date(stored.createdAt).toLocaleDateString('en-GB')}</div>
+                <div className="k">{t('profile.since')}</div>
+                <div className="v">{new Date(stored.createdAt).toLocaleDateString(locale)}</div>
               </div>
               {info.organization && (
                 <div>
-                  <div className="k">Organization (Codeforces)</div>
+                  <div className="k">{t('profile.org')}</div>
                   <div className="v">{info.organization}</div>
                 </div>
               )}
               {profile.lastContest && (
                 <div>
-                  <div className="k">Last Rated Contest</div>
-                  <div className="v" style={{ fontSize: 12 }}>
+                  <div className="k">{t('profile.lastContest')}</div>
+                  <div className="v small">
                     {profile.lastContest.contestName} (rank {profile.lastContest.rank},{' '}
                     {profile.lastContest.change >= 0 ? '+' : ''}{profile.lastContest.change})
                   </div>
@@ -116,9 +201,9 @@ export default function Profile() {
           <div className="spacer" />
 
           <div className="panel">
-            <div className="panel-kicker">Contest Notifications &amp; Standing Rules</div>
-            <h3>Preferences</h3>
-            <div style={{ marginTop: 10 }}>
+            <div className="panel-kicker">{t('profile.prefsKicker')}</div>
+            <h3>{t('profile.prefs')}</h3>
+            <div>
               <label className="check-row">
                 <input
                   type="checkbox"
@@ -126,8 +211,8 @@ export default function Profile() {
                   onChange={(e) => setPrefs({ ...prefs, contestReminders: e.target.checked })}
                 />
                 <span>
-                  <span className="t">Receive reminder notifications for weekly mock contests</span>
-                  <div className="d">Contest room details are shared before the scheduled start.</div>
+                  <span className="t">{t('profile.pref1')}</span>
+                  <div className="d">{t('profile.pref1d')}</div>
                 </span>
               </label>
               <label className="check-row">
@@ -137,8 +222,8 @@ export default function Profile() {
                   onChange={(e) => setPrefs({ ...prefs, includeInLeaderboard: e.target.checked })}
                 />
                 <span>
-                  <span className="t">Include my submission statistics in the community leaderboard</span>
-                  <div className="d">Displays rating changes and solved counts on the community scoreboard.</div>
+                  <span className="t">{t('profile.pref2')}</span>
+                  <div className="d">{t('profile.pref2d')}</div>
                 </span>
               </label>
               <label className="check-row">
@@ -148,14 +233,14 @@ export default function Profile() {
                   onChange={(e) => setPrefs({ ...prefs, emailEditorials: e.target.checked })}
                 />
                 <span>
-                  <span className="t">Receive email editorials for unsolved practice problems</span>
-                  <div className="d">Automated tutorial digest for problems marked for upsolving.</div>
+                  <span className="t">{t('profile.pref3')}</span>
+                  <div className="d">{t('profile.pref3d')}</div>
                 </span>
               </label>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, alignItems: 'center' }}>
-              {saved && <span style={{ color: 'var(--muted)', fontSize: 12 }}>{saved}</span>}
-              <button className="btn small" onClick={savePrefs}>Save Changes</button>
+            <div className="form-actions">
+              {saved && <span className="form-notice">{saved}</span>}
+              <button className="btn small" onClick={savePrefs}>{t('common.save')}</button>
             </div>
           </div>
         </div>

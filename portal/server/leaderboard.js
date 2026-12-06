@@ -1,7 +1,13 @@
-// Community leaderboard: members who registered with a Codeforces handle are
-// ranked by their live Codeforces rating. Ratings are fetched from the public
-// API and cached for 5 minutes. Members can opt out from the Profile page
-// (includeInLeaderboard); opted-out members are not listed or counted.
+// Community leaderboard: members are ranked by their live Codeforces rating.
+// Ratings are fetched from the public API and cached for 5 minutes. Members can
+// opt out from the Profile page (includeInLeaderboard); opted-out members are
+// not listed or counted.
+//
+// v7: only members who have proven the handle is theirs (handle_verified) are
+// ranked. Everyone else is still listed, under "not verified yet", with no rank
+// and no effect on anybody else's position. That is what makes a place on the
+// board mean something: the rating behind it belongs to the person who claimed
+// it.
 
 import { listAllUsers } from './store.js';
 import { getUsersInfo } from './codeforces.js';
@@ -27,34 +33,45 @@ export async function buildLeaderboard(force = false) {
       maxRating: typeof cf.maxRating === 'number' ? cf.maxRating : null,
       cfRank: cf.rank || null,
       avatar: cf.avatar || null,
+      verified: Boolean(m.handleVerified),
+      hasAvatar: Boolean(m.hasAvatar),
+      avatarVersion: m.avatarUpdatedAt ? Date.parse(m.avatarUpdatedAt) : null,
     });
   }
 
-  // Rated members first, highest rating on top; unrated members go last.
+  // Verified members first, rated before unrated, highest rating on top.
   rows.sort((a, b) => {
+    if (a.verified !== b.verified) return a.verified ? -1 : 1;
     if (a.rating === null && b.rating === null) return a.handle.localeCompare(b.handle);
     if (a.rating === null) return 1;
     if (b.rating === null) return -1;
     return b.rating - a.rating || (b.maxRating ?? 0) - (a.maxRating ?? 0) || a.handle.localeCompare(b.handle);
   });
 
-  // Standard competition ranking: equal ratings share a rank.
+  // Standard competition ranking over the verified members only: equal ratings
+  // share a rank, and an unverified row never takes a number away from anyone.
   let prev = null;
   let prevRank = 0;
-  rows.forEach((r, i) => {
-    if (r.rating === null) {
+  let place = 0;
+  rows.forEach((r) => {
+    if (!r.verified || r.rating === null) {
       r.rank = null;
       return;
     }
-    r.rank = r.rating === prev ? prevRank : i + 1;
+    place += 1;
+    r.rank = r.rating === prev ? prevRank : place;
     prev = r.rating;
     prevRank = r.rank;
   });
 
+  const verifiedRows = rows.filter((r) => r.verified);
   const data = {
     members: rows,
-    total: rows.length,
-    ratedCount: rows.filter((r) => r.rating !== null).length,
+    total: verifiedRows.length, // the ranked pool
+    ratedCount: verifiedRows.filter((r) => r.rating !== null).length,
+    verifiedCount: verifiedRows.length,
+    unverifiedCount: rows.length - verifiedRows.length,
+    memberCount: rows.length,
     generatedAt: new Date().toISOString(),
   };
   cached = { at: Date.now(), data };
